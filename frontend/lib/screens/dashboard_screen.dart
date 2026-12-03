@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 
+import '../services/acompanante_service.dart';
+import '../services/bitacora_service.dart';
 import '../services/dashboard_service.dart';
+import '../services/inventario_service.dart';
+import '../services/mantenimiento_service.dart';
+import '../services/promocion_service.dart';
 import '../services/usuario_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
@@ -13,14 +18,26 @@ import 'usuarios_screen.dart';
 class DashboardScreen extends StatefulWidget {
   final Function(int) onNavegar;
   const DashboardScreen({super.key, required this.onNavegar});
+
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final _service = DashboardService();
+  final _mantService = MantenimientoService();
+  final _promoService = PromocionService();
+  final _acompService = AcompananteService();
+  final _invService = InventarioService();
+  final _bitacoraService = BitacoraService();
+
   Map<String, dynamic> stats = {};
   List<dynamic> estados = [];
+  List<dynamic> _mantenimientos = [];
+  List<dynamic> _promociones = [];
+  List<dynamic> _acompanantes = [];
+  List<dynamic> _inventario = [];
+  List<dynamic> _bitacora = [];
   bool loading = true;
 
   @override
@@ -31,8 +48,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<void> cargar() async {
     try {
-      stats = await _service.obtener();
-      estados = stats['estados_habitaciones'] ?? [];
+      final results = await Future.wait([
+        _service.obtener(),
+        _mantService.listar(),
+        _promoService.listar(),
+        _acompService.listar(),
+        _invService.listar(),
+        _bitacoraService.listar(),
+      ]);
+      if (!mounted) return;
+      final dashData = results[0] as Map<String, dynamic>;
+      setState(() {
+        stats = dashData;
+        estados = (dashData['estados_habitaciones'] as List<dynamic>?) ?? [];
+        _mantenimientos = results[1] as List<dynamic>;
+        _promociones = results[2] as List<dynamic>;
+        _acompanantes = results[3] as List<dynamic>;
+        _inventario = results[4] as List<dynamic>;
+        _bitacora = results[5] as List<dynamic>;
+      });
     } catch (_) {
     } finally {
       if (mounted) setState(() => loading = false);
@@ -59,6 +93,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (mounted) cargar();
   }
 
+  int get _mantPendientes {
+    return _mantenimientos.where((raw) {
+      final m = Map<String, dynamic>.from(raw as Map);
+      return '${m['estado']}' != 'resuelto';
+    }).length;
+  }
+
+  int get _promosActivas {
+    return _promociones.where((raw) {
+      final p = Map<String, dynamic>.from(raw as Map);
+      return p['activa'] == true || p['activa'] == 1;
+    }).length;
+  }
+
+  int get _insumosBajoStock {
+    return _inventario.where((raw) {
+      final item = Map<String, dynamic>.from(raw as Map);
+      if (item['bajo_stock'] == true) return true;
+      final actual = int.tryParse('${item['cantidad_actual']}') ?? 0;
+      final minimo = int.tryParse('${item['stock_minimo']}') ?? 5;
+      return actual <= minimo;
+    }).length;
+  }
+
   Color _colorPorEstado(String estado) {
     switch (estado.toLowerCase()) {
       case 'disponible':
@@ -73,6 +131,69 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String _etiquetaEstado(String estado) {
     if (estado.isEmpty) return 'Otro';
     return estado[0].toUpperCase() + estado.substring(1).toLowerCase();
+  }
+
+  Widget _moduloTile({
+    required IconData icon,
+    required Color color,
+    required String titulo,
+    required String resumen,
+    required String contador,
+    required int tabIndex,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: const [
+          BoxShadow(color: Colors.black12, blurRadius: 8, offset: Offset(0, 3)),
+        ],
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        leading: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Icon(icon, color: color),
+        ),
+        title: Text(
+          titulo,
+          style: AppTextStyles.bodySmall.copyWith(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        subtitle: Text(resumen, style: AppTextStyles.bodySmall),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                contador,
+                style: TextStyle(
+                  color: color,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            const Icon(Icons.chevron_right_rounded),
+          ],
+        ),
+        onTap: () => _irAOperacionExtra(tabIndex: tabIndex),
+      ),
+    );
   }
 
   @override
@@ -202,6 +323,72 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
 
           const SizedBox(height: 20),
+
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Módulos Conectados', style: AppTextStyles.h3),
+                TextButton(
+                  onPressed: () => _irAOperacionExtra(tabIndex: 0),
+                  child: const Text('Abrir todo'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              children: [
+                _moduloTile(
+                  icon: Icons.build_rounded,
+                  color: AppColors.warning,
+                  titulo: 'Mantenimiento',
+                  resumen: '$_mantPendientes pendientes o en proceso',
+                  contador: '${_mantenimientos.length}',
+                  tabIndex: 0,
+                ),
+                _moduloTile(
+                  icon: Icons.local_offer_rounded,
+                  color: AppColors.success,
+                  titulo: 'Promociones',
+                  resumen: '$_promosActivas promociones activas',
+                  contador: '${_promociones.length}',
+                  tabIndex: 1,
+                ),
+                _moduloTile(
+                  icon: Icons.group_add_rounded,
+                  color: AppColors.primary,
+                  titulo: 'Acompañantes',
+                  resumen: 'Registrados en reservas activas',
+                  contador: '${_acompanantes.length}',
+                  tabIndex: 2,
+                ),
+                _moduloTile(
+                  icon: Icons.inventory_2_rounded,
+                  color: _insumosBajoStock > 0
+                      ? AppColors.danger
+                      : AppColors.secondary,
+                  titulo: 'Inventario',
+                  resumen: '$_insumosBajoStock con stock bajo o al límite',
+                  contador: '${_inventario.length}',
+                  tabIndex: 3,
+                ),
+                _moduloTile(
+                  icon: Icons.history_rounded,
+                  color: AppColors.primary,
+                  titulo: 'Bitácora',
+                  resumen: 'Historial de actividad y cambios',
+                  contador: '${_bitacora.length}',
+                  tabIndex: 4,
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 16),
 
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
