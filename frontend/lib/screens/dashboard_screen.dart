@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:fl_chart/fl_chart.dart'; // <-- IMPORTANTE
+import 'package:fl_chart/fl_chart.dart';
 
+import '../services/dashboard_service.dart';
+import '../services/usuario_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/app_drawer.dart';
 import '../widgets/gradient_card.dart';
 import '../widgets/stat_card.dart';
-import '../services/dashboard_service.dart';
 
 class DashboardScreen extends StatefulWidget {
   final Function(int) onNavegar;
@@ -39,6 +41,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final isDesktop = MediaQuery.of(context).size.width > 800;
+    final esAdmin = UsuarioService.esAdmin;
+    final usuario = UsuarioService.usuarioActual;
 
     return RefreshIndicator(
       onRefresh: cargar,
@@ -47,20 +51,38 @@ class _DashboardScreenState extends State<DashboardScreen> {
         padding: const EdgeInsets.only(bottom: 30),
         children: [
           GradientCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(
-                  'Bienvenido 👋',
-                  style: AppTextStyles.bodySmall.copyWith(
-                    color: Colors.white70,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      usuario != null
+                          ? 'Bienvenido 👋 · ${usuario.username} (${usuario.rol})'
+                          : 'Bienvenido 👋',
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: Colors.white70,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Panel de Control',
+                      style: AppTextStyles.h2.copyWith(color: Colors.white),
+                    ),
+                  ],
+                ),
+                if (esAdmin)
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: AppColors.primary,
+                    ),
+                    onPressed: () => mostrarDialogoCrearUsuario(context),
+                    icon: const Icon(Icons.person_add_alt_1_rounded),
+                    label: const Text('Agregar usuario'),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Panel de Control',
-                  style: AppTextStyles.h2.copyWith(color: Colors.white),
-                ),
               ],
             ),
           ),
