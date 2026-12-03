@@ -21,16 +21,6 @@ class OperacionExtraScreen extends StatefulWidget {
 
 class _OperacionExtraScreenState extends State<OperacionExtraScreen>
     with SingleTickerProviderStateMixin {
-  static List<dynamic> _cacheMantenimientos = [];
-  static List<dynamic> _cachePromociones = [];
-  static List<dynamic> _cacheAcompanantes = [];
-  static List<dynamic> _cacheInventario = [];
-  static List<dynamic> _cacheBitacora = [];
-  static List<dynamic> _cacheHabitaciones = [];
-  static List<dynamic> _cacheSucursales = [];
-  static List<dynamic> _cacheReservas = [];
-  static bool _yaCargo = false;
-
   late final TabController _tabController;
 
   final _mantService = MantenimientoService();
@@ -39,17 +29,17 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
   final _invService = InventarioService();
   final _bitacoraService = BitacoraService();
 
-  List<dynamic> _mantenimientos = List<dynamic>.from(_cacheMantenimientos);
-  List<dynamic> _promociones = List<dynamic>.from(_cachePromociones);
-  List<dynamic> _acompanantes = List<dynamic>.from(_cacheAcompanantes);
-  List<dynamic> _inventario = List<dynamic>.from(_cacheInventario);
-  List<dynamic> _bitacora = List<dynamic>.from(_cacheBitacora);
+  List<dynamic> _mantenimientos = [];
+  List<dynamic> _promociones = [];
+  List<dynamic> _acompanantes = [];
+  List<dynamic> _inventario = [];
+  List<dynamic> _bitacora = [];
 
-  List<dynamic> _habitaciones = List<dynamic>.from(_cacheHabitaciones);
-  List<dynamic> _sucursales = List<dynamic>.from(_cacheSucursales);
-  List<dynamic> _reservas = List<dynamic>.from(_cacheReservas);
+  List<dynamic> _habitaciones = [];
+  List<dynamic> _sucursales = [];
+  List<dynamic> _reservas = [];
 
-  bool _loading = !_yaCargo;
+  bool _loading = true;
 
   @override
   void initState() {
@@ -63,7 +53,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
     _tabController.addListener(() {
       if (mounted) setState(() {});
     });
-    _cargarTodo(silencioso: _yaCargo);
+    _cargarTodo();
   }
 
   @override
@@ -76,83 +66,66 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(texto, style: const TextStyle(color: Colors.white)),
-        backgroundColor: const Color(0xFF1E293B),
+        content: Text(texto),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
   }
 
-  Future<List<dynamic>> _getLista(String path) async {
-    try {
-      final res = await ApiService.get(path);
-      if (res.data is List) return List<dynamic>.from(res.data);
-    } catch (_) {}
+  Future<List<dynamic>> _getListaConReintento(String path) async {
+    for (int intento = 0; intento < 2; intento++) {
+      try {
+        final res = await ApiService.get(path);
+        if (res.data is List) {
+          return List<dynamic>.from(res.data);
+        }
+      } catch (_) {
+        if (intento == 0) {
+          await Future.delayed(const Duration(milliseconds: 600));
+        }
+      }
+    }
     return [];
   }
 
-  Future<void> _cargarTodo({bool silencioso = false}) async {
-    if (!silencioso && !_yaCargo && mounted) {
-      setState(() => _loading = true);
-    }
+  Future<void> _cargarTodo() async {
+    if (mounted) setState(() => _loading = true);
 
-    final modulos = await Future.wait([
-      _getLista('/mantenimientos'),
-      _getLista('/promociones'),
-      _getLista('/acompanantes'),
-      _getLista('/inventario'),
-      _getLista('/bitacora'),
-    ]);
+    final mant = await _getListaConReintento('/mantenimientos');
+    final promo = await _getListaConReintento('/promociones');
+    final acomp = await _getListaConReintento('/acompanantes');
+    final inv = await _getListaConReintento('/inventario');
+    final bit = await _getListaConReintento('/bitacora');
 
     if (!mounted) return;
-
-    _cacheMantenimientos = modulos[0];
-    _cachePromociones = modulos[1];
-    _cacheAcompanantes = modulos[2];
-    _cacheInventario = modulos[3];
-    _cacheBitacora = modulos[4];
-    _yaCargo = true;
-
     setState(() {
-      _mantenimientos = modulos[0];
-      _promociones = modulos[1];
-      _acompanantes = modulos[2];
-      _inventario = modulos[3];
-      _bitacora = modulos[4];
+      _mantenimientos = mant;
+      _promociones = promo;
+      _acompanantes = acomp;
+      _inventario = inv;
+      _bitacora = bit;
       _loading = false;
     });
 
-    if (_cacheHabitaciones.isEmpty ||
-        _cacheSucursales.isEmpty ||
-        _cacheReservas.isEmpty) {
-      final catalogos = await Future.wait([
-        _getLista('/habitaciones'),
-        _getLista('/sucursales'),
-        _getLista('/reservas'),
-      ]);
-      if (!mounted) return;
+    final hab = await _getListaConReintento('/habitaciones');
+    final suc = await _getListaConReintento('/sucursales');
+    final res = await _getListaConReintento('/reservas');
 
-      _cacheHabitaciones = catalogos[0];
-      _cacheSucursales = catalogos[1];
-      _cacheReservas = catalogos[2];
-
-      setState(() {
-        _habitaciones = catalogos[0];
-        _sucursales = catalogos[1];
-        _reservas = catalogos[2];
-      });
-    }
+    if (!mounted) return;
+    setState(() {
+      _habitaciones = hab;
+      _sucursales = suc;
+      _reservas = res;
+    });
   }
 
   Future<void> _registrarBitacora(String accion, String detalle) async {
-    try {
-      await _bitacoraService.registrar(
-        usuarioId: UsuarioService.usuarioActual?.id,
-        accion: accion,
-        detalle: detalle,
-      );
-    } catch (_) {}
+    await _bitacoraService.registrar(
+      usuarioId: UsuarioService.usuarioActual?.id,
+      accion: accion,
+      detalle: detalle,
+    );
   }
 
   String _labelHabitacion(dynamic id) {
@@ -200,11 +173,9 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
     return InputDecoration(
       labelText: label,
       hintText: hint,
-      labelStyle: const TextStyle(color: Color(0xFF475569)),
-      hintStyle: const TextStyle(color: Color(0xFF94A3B8)),
       prefixIcon: Icon(icon, color: AppColors.primary, size: 20),
       filled: true,
-      fillColor: const Color(0xFFF8FAFC),
+      fillColor: AppColors.primary.withValues(alpha: 0.04),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
@@ -253,11 +224,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
         boxShadow: const [
-          BoxShadow(
-            color: Color(0x14000000),
-            blurRadius: 8,
-            offset: Offset(0, 3),
-          ),
+          BoxShadow(color: Colors.black12, blurRadius: 8, offset: Offset(0, 3)),
         ],
       ),
       child: Padding(
@@ -288,7 +255,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
                           style: AppTextStyles.bodySmall.copyWith(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
-                            color: const Color(0xFF0F172A),
                           ),
                         ),
                       ),
@@ -296,12 +262,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
                     ],
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    subtitulo,
-                    style: AppTextStyles.bodySmall.copyWith(
-                      color: const Color(0xFF475569),
-                    ),
-                  ),
+                  Text(subtitulo, style: AppTextStyles.bodySmall),
                 ],
               ),
             ),
@@ -313,11 +274,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
                   if (onEdit != null)
                     IconButton(
                       visualDensity: VisualDensity.compact,
-                      icon: const Icon(
-                        Icons.edit_rounded,
-                        size: 20,
-                        color: Color(0xFF334155),
-                      ),
+                      icon: const Icon(Icons.edit_rounded, size: 20),
                       onPressed: onEdit,
                     ),
                   if (onDelete != null)
@@ -339,23 +296,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
     );
   }
 
-  Widget _estadoVacio(String mensaje) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Text(
-          mensaje,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 15,
-            color: Color(0xFF475569),
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<void> _mostrarFormularioDialogo({
     required String titulo,
     required IconData iconoEncabezado,
@@ -369,8 +309,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
       context: context,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (context, setDlg) => Dialog(
-          backgroundColor: Colors.white,
-          surfaceTintColor: Colors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(22),
           ),
@@ -402,20 +340,10 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
                           child: Icon(iconoEncabezado, color: colorEncabezado),
                         ),
                         const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            titulo,
-                            style: AppTextStyles.h3.copyWith(
-                              color: const Color(0xFF0F172A),
-                            ),
-                          ),
-                        ),
+                        Expanded(child: Text(titulo, style: AppTextStyles.h3)),
                         IconButton(
                           onPressed: () => Navigator.pop(dialogCtx),
-                          icon: const Icon(
-                            Icons.close_rounded,
-                            color: Color(0xFF334155),
-                          ),
+                          icon: const Icon(Icons.close_rounded),
                         ),
                       ],
                     ),
@@ -433,10 +361,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
                           onPressed: guardando
                               ? null
                               : () => Navigator.pop(dialogCtx),
-                          child: const Text(
-                            'Cancelar',
-                            style: TextStyle(color: Color(0xFF475569)),
-                          ),
+                          child: const Text('Cancelar'),
                         ),
                         const SizedBox(width: 10),
                         ElevatedButton.icon(
@@ -510,8 +435,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
         children: [
           DropdownButtonFormField<int>(
             initialValue: habId,
-            dropdownColor: Colors.white,
-            style: const TextStyle(color: Color(0xFF0F172A), fontSize: 15),
             decoration: _campoEstilo(
               label: 'Habitación',
               icon: Icons.bed_rounded,
@@ -530,7 +453,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
           TextField(
             controller: descCtrl,
             maxLines: 2,
-            style: const TextStyle(color: Color(0xFF0F172A)),
             decoration: _campoEstilo(
               label: 'Descripción del reporte',
               icon: Icons.description_rounded,
@@ -540,8 +462,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             initialValue: estado,
-            dropdownColor: Colors.white,
-            style: const TextStyle(color: Color(0xFF0F172A), fontSize: 15),
             decoration: _campoEstilo(
               label: 'Estado actual',
               icon: Icons.flag_rounded,
@@ -578,7 +498,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
             '${_labelHabitacion(habId)} ($estado): $desc',
           );
           _msg('Mantenimiento guardado');
-          await _cargarTodo(silencioso: true);
+          await _cargarTodo();
           return true;
         }
         _msg('No se pudo guardar el mantenimiento');
@@ -589,7 +509,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
 
   Widget _buildMantenimientoTab() {
     if (_mantenimientos.isEmpty) {
-      return _estadoVacio('Sin registros de mantenimiento');
+      return const Center(child: Text('Sin registros de mantenimiento'));
     }
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
@@ -618,7 +538,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
                 'Eliminado mantenimiento #${m['id']}',
               );
               _msg('Registro eliminado');
-              await _cargarTodo(silencioso: true);
+              await _cargarTodo();
             }
           },
         );
@@ -657,7 +577,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
         children: [
           TextField(
             controller: nomCtrl,
-            style: const TextStyle(color: Color(0xFF0F172A)),
             decoration: _campoEstilo(
               label: 'Nombre de la promoción',
               icon: Icons.local_offer_rounded,
@@ -669,7 +588,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
               Expanded(
                 child: TextField(
                   controller: codCtrl,
-                  style: const TextStyle(color: Color(0xFF0F172A)),
                   decoration: _campoEstilo(
                     label: 'Código',
                     icon: Icons.confirmation_number_rounded,
@@ -682,7 +600,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
                 child: TextField(
                   controller: descCtrl,
                   keyboardType: TextInputType.number,
-                  style: const TextStyle(color: Color(0xFF0F172A)),
                   decoration: _campoEstilo(
                     label: 'Desc. (%)',
                     icon: Icons.percent_rounded,
@@ -694,8 +611,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
           const SizedBox(height: 10),
           DropdownButtonFormField<int?>(
             initialValue: sucId,
-            dropdownColor: Colors.white,
-            style: const TextStyle(color: Color(0xFF0F172A), fontSize: 15),
             decoration: _campoEstilo(
               label: 'Sucursal',
               icon: Icons.storefront_rounded,
@@ -722,7 +637,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
               Expanded(
                 child: TextField(
                   controller: iniCtrl,
-                  style: const TextStyle(color: Color(0xFF0F172A)),
                   decoration: _campoEstilo(
                     label: 'Inicio',
                     icon: Icons.calendar_today_rounded,
@@ -734,7 +648,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
               Expanded(
                 child: TextField(
                   controller: finCtrl,
-                  style: const TextStyle(color: Color(0xFF0F172A)),
                   decoration: _campoEstilo(
                     label: 'Fin',
                     icon: Icons.event_rounded,
@@ -747,15 +660,12 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
           const SizedBox(height: 8),
           Container(
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: Colors.grey.shade50,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: Colors.grey.shade200),
             ),
             child: SwitchListTile(
-              title: const Text(
-                'Promoción activa',
-                style: TextStyle(color: Color(0xFF0F172A)),
-              ),
+              title: const Text('Promoción activa'),
               value: activa,
               onChanged: (v) => setDlg(() => activa = v),
             ),
@@ -787,7 +697,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
             'Promoción "$nombre" ($desc%)',
           );
           _msg('Promoción guardada');
-          await _cargarTodo(silencioso: true);
+          await _cargarTodo();
           return true;
         }
         _msg('No se pudo guardar la promoción');
@@ -798,7 +708,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
 
   Widget _buildPromocionesTab() {
     if (_promociones.isEmpty) {
-      return _estadoVacio('Sin promociones registradas');
+      return const Center(child: Text('Sin promociones registradas'));
     }
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
@@ -822,7 +732,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
             final ok = await _promoService.eliminar(p['id'] as int);
             if (ok) {
               _msg('Promoción eliminada');
-              await _cargarTodo(silencioso: true);
+              await _cargarTodo();
             }
           },
         );
@@ -861,8 +771,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
         children: [
           DropdownButtonFormField<int>(
             initialValue: reservaId,
-            dropdownColor: Colors.white,
-            style: const TextStyle(color: Color(0xFF0F172A), fontSize: 15),
             decoration: _campoEstilo(
               label: 'Reserva',
               icon: Icons.bookmark_added_rounded,
@@ -880,7 +788,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
           const SizedBox(height: 10),
           TextField(
             controller: nomCtrl,
-            style: const TextStyle(color: Color(0xFF0F172A)),
             decoration: _campoEstilo(
               label: 'Nombre completo',
               icon: Icons.person_rounded,
@@ -892,7 +799,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
               Expanded(
                 child: TextField(
                   controller: relCtrl,
-                  style: const TextStyle(color: Color(0xFF0F172A)),
                   decoration: _campoEstilo(
                     label: 'Parentesco',
                     icon: Icons.family_restroom_rounded,
@@ -905,7 +811,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
                 child: TextField(
                   controller: edadCtrl,
                   keyboardType: TextInputType.number,
-                  style: const TextStyle(color: Color(0xFF0F172A)),
                   decoration: _campoEstilo(
                     label: 'Edad',
                     icon: Icons.cake_rounded,
@@ -917,7 +822,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
           const SizedBox(height: 10),
           TextField(
             controller: docCtrl,
-            style: const TextStyle(color: Color(0xFF0F172A)),
             decoration: _campoEstilo(
               label: 'Documento de identidad',
               icon: Icons.badge_rounded,
@@ -951,7 +855,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
             '$nombre en ${_labelReserva(reservaId)}',
           );
           _msg('Acompañante guardado');
-          await _cargarTodo(silencioso: true);
+          await _cargarTodo();
           return true;
         }
         _msg('No se pudo guardar el acompañante');
@@ -962,7 +866,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
 
   Widget _buildAcompanantesTab() {
     if (_acompanantes.isEmpty) {
-      return _estadoVacio('Sin acompañantes registrados');
+      return const Center(child: Text('Sin acompañantes registrados'));
     }
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
@@ -984,7 +888,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
             final ok = await _acompService.eliminar(a['id'] as int);
             if (ok) {
               _msg('Acompañante eliminado');
-              await _cargarTodo(silencioso: true);
+              await _cargarTodo();
             }
           },
         );
@@ -1021,8 +925,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
         children: [
           DropdownButtonFormField<int>(
             initialValue: sucId,
-            dropdownColor: Colors.white,
-            style: const TextStyle(color: Color(0xFF0F172A), fontSize: 15),
             decoration: _campoEstilo(
               label: 'Sucursal',
               icon: Icons.storefront_rounded,
@@ -1040,7 +942,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
           const SizedBox(height: 10),
           TextField(
             controller: nomCtrl,
-            style: const TextStyle(color: Color(0xFF0F172A)),
             decoration: _campoEstilo(
               label: 'Nombre del insumo',
               icon: Icons.inventory_rounded,
@@ -1049,7 +950,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
           const SizedBox(height: 10),
           TextField(
             controller: catCtrl,
-            style: const TextStyle(color: Color(0xFF0F172A)),
             decoration: _campoEstilo(
               label: 'Categoría',
               icon: Icons.category_rounded,
@@ -1062,7 +962,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
                 child: TextField(
                   controller: cantCtrl,
                   keyboardType: TextInputType.number,
-                  style: const TextStyle(color: Color(0xFF0F172A)),
                   decoration: _campoEstilo(
                     label: 'Cantidad actual',
                     icon: Icons.numbers_rounded,
@@ -1074,7 +973,6 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
                 child: TextField(
                   controller: minCtrl,
                   keyboardType: TextInputType.number,
-                  style: const TextStyle(color: Color(0xFF0F172A)),
                   decoration: _campoEstilo(
                     label: 'Stock mínimo',
                     icon: Icons.warning_amber_rounded,
@@ -1109,7 +1007,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
             '$nombre en ${_labelSucursal(sucId)}',
           );
           _msg('Insumo guardado');
-          await _cargarTodo(silencioso: true);
+          await _cargarTodo();
           return true;
         }
         _msg('No se pudo guardar el insumo');
@@ -1120,7 +1018,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
 
   Widget _buildInventarioTab() {
     if (_inventario.isEmpty) {
-      return _estadoVacio('Sin insumos registrados');
+      return const Center(child: Text('Sin insumos registrados'));
     }
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
@@ -1146,7 +1044,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
             final ok = await _invService.eliminar(item['id'] as int);
             if (ok) {
               _msg('Insumo eliminado');
-              await _cargarTodo(silencioso: true);
+              await _cargarTodo();
             }
           },
         );
@@ -1156,7 +1054,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
 
   Widget _buildBitacoraTab() {
     if (_bitacora.isEmpty) {
-      return _estadoVacio('Sin eventos en la bitácora');
+      return const Center(child: Text('Sin eventos en la bitácora'));
     }
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -1180,32 +1078,24 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
     switch (_tabController.index) {
       case 0:
         return FloatingActionButton.extended(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
           onPressed: () => _dialogoMantenimiento(),
           icon: const Icon(Icons.add_rounded),
           label: const Text('Mantenimiento'),
         );
       case 1:
         return FloatingActionButton.extended(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
           onPressed: () => _dialogoPromocion(),
           icon: const Icon(Icons.add_rounded),
           label: const Text('Promoción'),
         );
       case 2:
         return FloatingActionButton.extended(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
           onPressed: () => _dialogoAcompanante(),
           icon: const Icon(Icons.add_rounded),
           label: const Text('Acompañante'),
         );
       case 3:
         return FloatingActionButton.extended(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
           onPressed: () => _dialogoInventario(),
           icon: const Icon(Icons.add_rounded),
           label: const Text('Insumo'),
@@ -1218,25 +1108,11 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF0F172A),
-        surfaceTintColor: Colors.white,
-        elevation: 0.5,
-        title: const Text(
-          'Operación y Módulos Extra',
-          style: TextStyle(
-            color: Color(0xFF0F172A),
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+        title: const Text('Operación y Módulos Extra'),
         bottom: TabBar(
           controller: _tabController,
           isScrollable: true,
-          labelColor: AppColors.primary,
-          unselectedLabelColor: const Color(0xFF64748B),
-          indicatorColor: AppColors.primary,
           indicatorWeight: 3,
           tabs: const [
             Tab(icon: Icon(Icons.build_rounded), text: 'Mantenimiento'),
@@ -1250,8 +1126,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
-              onRefresh: () => _cargarTodo(silencioso: false),
-              color: AppColors.primary,
+              onRefresh: _cargarTodo,
               child: TabBarView(
                 controller: _tabController,
                 children: [
