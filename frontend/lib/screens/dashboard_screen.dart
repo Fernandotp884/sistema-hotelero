@@ -5,9 +5,9 @@ import '../services/dashboard_service.dart';
 import '../services/usuario_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
-import '../widgets/app_drawer.dart';
 import '../widgets/gradient_card.dart';
 import '../widgets/stat_card.dart';
+import '../widgets/usuario_dialogs.dart';
 
 class DashboardScreen extends StatefulWidget {
   final Function(int) onNavegar;
@@ -51,9 +51,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         padding: const EdgeInsets.only(bottom: 30),
         children: [
           GradientCard(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.center,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              runAlignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 12,
               children: [
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -73,16 +76,45 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                   ],
                 ),
-                if (esAdmin)
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: AppColors.primary,
-                    ),
-                    onPressed: () => mostrarDialogoCrearUsuario(context),
-                    icon: const Icon(Icons.person_add_alt_1_rounded),
-                    label: const Text('Agregar usuario'),
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (usuario != null) ...[
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Colors.white70),
+                        ),
+                        onPressed: () => mostrarDialogoEditarPerfil(
+                          context,
+                          onGuardado: () => setState(() {}),
+                        ),
+                        icon: const Icon(Icons.edit_rounded, size: 18),
+                        label: const Text('Mi perfil'),
+                      ),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Colors.white70),
+                        ),
+                        onPressed: () => mostrarDialogoCambiarPassword(context),
+                        icon: const Icon(Icons.lock_reset_rounded, size: 18),
+                        label: const Text('Contraseña'),
+                      ),
+                    ],
+                    if (esAdmin)
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: AppColors.primary,
+                        ),
+                        onPressed: () => mostrarDialogoGestionUsuarios(context),
+                        icon: const Icon(Icons.manage_accounts_rounded),
+                        label: const Text('Gestionar usuarios'),
+                      ),
+                  ],
+                ),
               ],
             ),
           ),

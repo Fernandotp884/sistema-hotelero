@@ -14,6 +14,14 @@ class UsuarioRepository:
         conn.close()
         return Usuario.from_row(row) if row else None
 
+    def get_all(self):
+        conn = get_connection()
+        cur = conn.cursor(dictionary=True)
+        cur.execute("SELECT id, username, password, rol FROM usuarios ORDER BY id ASC")
+        rows = cur.fetchall()
+        conn.close()
+        return [Usuario.from_row(r) for r in rows]
+
     def get_by_id(self, usuario_id):
         conn = get_connection()
         cur = conn.cursor(dictionary=True)
@@ -41,3 +49,34 @@ class UsuarioRepository:
         nuevo_id = cur.lastrowid
         conn.close()
         return Usuario(id=nuevo_id, username=username, password=password, rol=rol)
+
+    def update_perfil(self, usuario_id, username):
+        conn = get_connection()
+        cur = conn.cursor()
+        cur.execute(
+            "UPDATE usuarios SET username=%s WHERE id=%s",
+            (username, usuario_id),
+        )
+        conn.commit()
+        conn.close()
+        return self.get_by_id(usuario_id)
+
+    def update_password(self, usuario_id, nueva_password):
+        conn = get_connection()
+        cur = conn.cursor()
+        cur.execute(
+            "UPDATE usuarios SET password=%s WHERE id=%s",
+            (nueva_password, usuario_id),
+        )
+        conn.commit()
+        conn.close()
+        return True
+
+    def delete(self, usuario_id):
+        conn = get_connection()
+        cur = conn.cursor()
+        cur.execute("DELETE FROM usuarios WHERE id=%s", (usuario_id,))
+        conn.commit()
+        eliminados = cur.rowcount
+        conn.close()
+        return eliminados > 0

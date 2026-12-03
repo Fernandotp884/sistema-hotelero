@@ -15,14 +15,29 @@ class UsuarioService {
       final user = Usuario.fromJson(res.data);
       usuarioActual = user;
       return user;
-    } catch (e) {
-      print("ERROR EN LOGIN: $e");
+    } catch (_) {
       return null;
     }
   }
 
   void logout() {
     usuarioActual = null;
+  }
+
+  Future<List<Usuario>> obtenerTodos() async {
+    final solicitanteId = usuarioActual?.id;
+    if (solicitanteId == null || !esAdmin) {
+      return [];
+    }
+    try {
+      final res = await ApiService.get(
+        '/usuarios?solicitante_id=$solicitanteId',
+      );
+      final List data = res.data is List ? res.data : [];
+      return data.map((item) => Usuario.fromJson(item)).toList();
+    } catch (_) {
+      return [];
+    }
   }
 
   Future<bool> crearUsuario({
@@ -32,7 +47,6 @@ class UsuarioService {
   }) async {
     final solicitanteId = usuarioActual?.id;
     if (solicitanteId == null || !esAdmin) {
-      print("ACCESO DENEGADO: solo el admin puede crear usuarios");
       return false;
     }
 
@@ -47,8 +61,69 @@ class UsuarioService {
         },
       );
       return true;
-    } catch (e) {
-      print("ERROR AL CREAR USUARIO: $e");
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> eliminarUsuario(int usuarioId) async {
+    final solicitanteId = usuarioActual?.id;
+    if (solicitanteId == null || !esAdmin) {
+      return false;
+    }
+
+    try {
+      await ApiService.delete(
+        '/usuarios/$usuarioId?solicitante_id=$solicitanteId',
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> editarPerfil({required String nuevoUsername}) async {
+    final actual = usuarioActual;
+    if (actual == null) return false;
+
+    try {
+      final res = await ApiService.put(
+        '/usuarios/${actual.id}/perfil',
+        data: {'username': nuevoUsername, 'solicitante_id': actual.id},
+      );
+      if (res.data is Map<String, dynamic>) {
+        usuarioActual = Usuario.fromJson(res.data);
+      } else {
+        usuarioActual = Usuario(
+          id: actual.id,
+          username: nuevoUsername,
+          rol: actual.rol,
+        );
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> cambiarPassword({
+    required String passwordActual,
+    required String passwordNueva,
+  }) async {
+    final actual = usuarioActual;
+    if (actual == null) return false;
+
+    try {
+      await ApiService.put(
+        '/usuarios/${actual.id}/password',
+        data: {
+          'password_actual': passwordActual,
+          'password_nueva': passwordNueva,
+          'solicitante_id': actual.id,
+        },
+      );
+      return true;
+    } catch (_) {
       return false;
     }
   }
