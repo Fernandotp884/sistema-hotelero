@@ -74,7 +74,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               crossAxisCount: isDesktop ? 3 : 2,
               crossAxisSpacing: 12,
               mainAxisSpacing: 12,
-              childAspectRatio: isDesktop ? 2.5 : 1.4,
+              childAspectRatio: isDesktop ? 2.0 : 1.3,
               children: [
                 StatCard(
                   title: 'Hoteles',
