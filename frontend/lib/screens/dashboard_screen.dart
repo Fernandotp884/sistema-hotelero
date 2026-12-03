@@ -7,6 +7,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/gradient_card.dart';
 import '../widgets/stat_card.dart';
+import 'operacion_extra_screen.dart';
 import 'usuarios_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -48,11 +49,42 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _irAOperacionExtra({int tabIndex = 0}) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OperacionExtraScreen(initialTabIndex: tabIndex),
+      ),
+    );
+    if (mounted) cargar();
+  }
+
+  Color _colorPorEstado(String estado) {
+    switch (estado.toLowerCase()) {
+      case 'disponible':
+        return AppColors.success;
+      case 'ocupada':
+        return AppColors.danger;
+      default:
+        return AppColors.warning;
+    }
+  }
+
+  String _etiquetaEstado(String estado) {
+    if (estado.isEmpty) return 'Otro';
+    return estado[0].toUpperCase() + estado.substring(1).toLowerCase();
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDesktop = MediaQuery.of(context).size.width > 800;
     final esAdmin = UsuarioService.esAdmin;
     final usuario = UsuarioService.usuarioActual;
+
+    final totalHabitaciones = estados.fold<double>(
+      0,
+      (acc, e) => acc + (double.tryParse(e['cantidad'].toString()) ?? 0),
+    );
 
     return RefreshIndicator(
       onRefresh: cargar,
@@ -90,6 +122,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white70),
+                      ),
+                      onPressed: () => _irAOperacionExtra(tabIndex: 0),
+                      icon: const Icon(Icons.build_rounded, size: 18),
+                      label: const Text('Módulos extra'),
+                    ),
                     if (usuario != null)
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
@@ -119,7 +160,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
 
-          // TARJETAS
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: GridView.count(
@@ -163,49 +203,109 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
           const SizedBox(height: 20),
 
-          // GRÁFICA DE PASTEL
-          if (estados.isNotEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text('Estado de Habitaciones', style: AppTextStyles.h3),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Estado de Habitaciones', style: AppTextStyles.h3),
+                if (totalHabitaciones > 0)
+                  Text(
+                    'Total: ${totalHabitaciones.toInt()}',
+                    style: AppTextStyles.bodySmall,
+                  ),
+              ],
             ),
-            const SizedBox(height: 10),
-            Container(
-              height: 250,
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: const [
-                  BoxShadow(color: Colors.black12, blurRadius: 10),
-                ],
-              ),
-              child: PieChart(
-                PieChartData(
-                  sectionsSpace: 4,
-                  centerSpaceRadius: 50,
-                  sections: estados.map((e) {
-                    final color = e['estado'] == 'disponible'
-                        ? AppColors.success
-                        : e['estado'] == 'ocupada'
-                        ? AppColors.danger
-                        : AppColors.warning;
-                    return PieChartSectionData(
-                      color: color,
-                      value: double.parse(e['cantidad'].toString()),
-                      title: '${e['cantidad']}',
-                      radius: 50,
-                      titleStyle: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
+          ),
+          const SizedBox(height: 10),
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: const [
+                BoxShadow(color: Colors.black12, blurRadius: 10),
+              ],
+            ),
+            child: loading
+                ? const SizedBox(
+                    height: 180,
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                : estados.isEmpty || totalHabitaciones <= 0
+                ? const SizedBox(
+                    height: 140,
+                    child: Center(
+                      child: Text(
+                        'Sin datos de estado de habitaciones disponibles',
                       ),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ),
-          ],
+                    ),
+                  )
+                : Column(
+                    children: [
+                      SizedBox(
+                        height: 210,
+                        child: PieChart(
+                          PieChartData(
+                            sectionsSpace: 3,
+                            centerSpaceRadius: 46,
+                            sections: estados.map((e) {
+                              final estadoStr = (e['estado'] ?? '').toString();
+                              final cantidad =
+                                  double.tryParse(e['cantidad'].toString()) ??
+                                  0;
+                              final porcentaje = totalHabitaciones > 0
+                                  ? ((cantidad / totalHabitaciones) * 100)
+                                        .toStringAsFixed(0)
+                                  : '0';
+                              return PieChartSectionData(
+                                color: _colorPorEstado(estadoStr),
+                                value: cantidad,
+                                title: '${cantidad.toInt()} ($porcentaje%)',
+                                radius: 56,
+                                titleStyle: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Wrap(
+                        spacing: 16,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.center,
+                        children: estados.map((e) {
+                          final estadoStr = (e['estado'] ?? '').toString();
+                          final cantidad =
+                              int.tryParse(e['cantidad'].toString()) ?? 0;
+                          return Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 12,
+                                height: 12,
+                                decoration: BoxDecoration(
+                                  color: _colorPorEstado(estadoStr),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                '${_etiquetaEstado(estadoStr)}: $cantidad',
+                                style: AppTextStyles.bodySmall,
+                              ),
+                            ],
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ),
+          ),
         ],
       ),
     );
