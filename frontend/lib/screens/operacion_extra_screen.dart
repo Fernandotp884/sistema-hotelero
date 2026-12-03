@@ -21,6 +21,16 @@ class OperacionExtraScreen extends StatefulWidget {
 
 class _OperacionExtraScreenState extends State<OperacionExtraScreen>
     with SingleTickerProviderStateMixin {
+  static List<dynamic> _cacheMantenimientos = [];
+  static List<dynamic> _cachePromociones = [];
+  static List<dynamic> _cacheAcompanantes = [];
+  static List<dynamic> _cacheInventario = [];
+  static List<dynamic> _cacheBitacora = [];
+  static List<dynamic> _cacheHabitaciones = [];
+  static List<dynamic> _cacheSucursales = [];
+  static List<dynamic> _cacheReservas = [];
+  static bool _yaCargo = false;
+
   late final TabController _tabController;
 
   final _mantService = MantenimientoService();
@@ -29,17 +39,17 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
   final _invService = InventarioService();
   final _bitacoraService = BitacoraService();
 
-  List<dynamic> _mantenimientos = [];
-  List<dynamic> _promociones = [];
-  List<dynamic> _acompanantes = [];
-  List<dynamic> _inventario = [];
-  List<dynamic> _bitacora = [];
+  List<dynamic> _mantenimientos = List<dynamic>.from(_cacheMantenimientos);
+  List<dynamic> _promociones = List<dynamic>.from(_cachePromociones);
+  List<dynamic> _acompanantes = List<dynamic>.from(_cacheAcompanantes);
+  List<dynamic> _inventario = List<dynamic>.from(_cacheInventario);
+  List<dynamic> _bitacora = List<dynamic>.from(_cacheBitacora);
 
-  List<dynamic> _habitaciones = [];
-  List<dynamic> _sucursales = [];
-  List<dynamic> _reservas = [];
+  List<dynamic> _habitaciones = List<dynamic>.from(_cacheHabitaciones);
+  List<dynamic> _sucursales = List<dynamic>.from(_cacheSucursales);
+  List<dynamic> _reservas = List<dynamic>.from(_cacheReservas);
 
-  bool _loading = true;
+  bool _loading = !_yaCargo;
 
   @override
   void initState() {
@@ -53,7 +63,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
     _tabController.addListener(() {
       if (mounted) setState(() {});
     });
-    _cargarTodo();
+    _cargarTodo(silencioso: _yaCargo);
   }
 
   @override
@@ -74,32 +84,36 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
     );
   }
 
-  Future<List<dynamic>> _getListaRapida(String path) async {
+  Future<List<dynamic>> _getLista(String path) async {
     try {
       final res = await ApiService.get(path);
       if (res.data is List) return List<dynamic>.from(res.data);
-    } catch (_) {
-      await Future.delayed(const Duration(milliseconds: 250));
-      try {
-        final res = await ApiService.get(path);
-        if (res.data is List) return List<dynamic>.from(res.data);
-      } catch (_) {}
-    }
+    } catch (_) {}
     return [];
   }
 
-  Future<void> _cargarTodo() async {
-    if (mounted) setState(() => _loading = true);
+  Future<void> _cargarTodo({bool silencioso = false}) async {
+    if (!silencioso && !_yaCargo && mounted) {
+      setState(() => _loading = true);
+    }
 
     final modulos = await Future.wait([
-      _getListaRapida('/mantenimientos'),
-      _getListaRapida('/promociones'),
-      _getListaRapida('/acompanantes'),
-      _getListaRapida('/inventario'),
-      _getListaRapida('/bitacora'),
+      _getLista('/mantenimientos'),
+      _getLista('/promociones'),
+      _getLista('/acompanantes'),
+      _getLista('/inventario'),
+      _getLista('/bitacora'),
     ]);
 
     if (!mounted) return;
+
+    _cacheMantenimientos = modulos[0];
+    _cachePromociones = modulos[1];
+    _cacheAcompanantes = modulos[2];
+    _cacheInventario = modulos[3];
+    _cacheBitacora = modulos[4];
+    _yaCargo = true;
+
     setState(() {
       _mantenimientos = modulos[0];
       _promociones = modulos[1];
@@ -109,26 +123,36 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
       _loading = false;
     });
 
-    final catalogos = await Future.wait([
-      _getListaRapida('/habitaciones'),
-      _getListaRapida('/sucursales'),
-      _getListaRapida('/reservas'),
-    ]);
+    if (_cacheHabitaciones.isEmpty ||
+        _cacheSucursales.isEmpty ||
+        _cacheReservas.isEmpty) {
+      final catalogos = await Future.wait([
+        _getLista('/habitaciones'),
+        _getLista('/sucursales'),
+        _getLista('/reservas'),
+      ]);
+      if (!mounted) return;
 
-    if (!mounted) return;
-    setState(() {
-      _habitaciones = catalogos[0];
-      _sucursales = catalogos[1];
-      _reservas = catalogos[2];
-    });
+      _cacheHabitaciones = catalogos[0];
+      _cacheSucursales = catalogos[1];
+      _cacheReservas = catalogos[2];
+
+      setState(() {
+        _habitaciones = catalogos[0];
+        _sucursales = catalogos[1];
+        _reservas = catalogos[2];
+      });
+    }
   }
 
   Future<void> _registrarBitacora(String accion, String detalle) async {
-    await _bitacoraService.registrar(
-      usuarioId: UsuarioService.usuarioActual?.id,
-      accion: accion,
-      detalle: detalle,
-    );
+    try {
+      await _bitacoraService.registrar(
+        usuarioId: UsuarioService.usuarioActual?.id,
+        accion: accion,
+        detalle: detalle,
+      );
+    } catch (_) {}
   }
 
   String _labelHabitacion(dynamic id) {
@@ -398,16 +422,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
-                    child: Theme(
-                      data: ThemeData.light().copyWith(
-                        colorScheme: ColorScheme.light(
-                          primary: AppColors.primary,
-                          surface: Colors.white,
-                          onSurface: const Color(0xFF0F172A),
-                        ),
-                      ),
-                      child: contenidoBuilder(setDlg),
-                    ),
+                    child: contenidoBuilder(setDlg),
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
@@ -563,7 +578,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
             '${_labelHabitacion(habId)} ($estado): $desc',
           );
           _msg('Mantenimiento guardado');
-          await _cargarTodo();
+          await _cargarTodo(silencioso: true);
           return true;
         }
         _msg('No se pudo guardar el mantenimiento');
@@ -603,7 +618,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
                 'Eliminado mantenimiento #${m['id']}',
               );
               _msg('Registro eliminado');
-              await _cargarTodo();
+              await _cargarTodo(silencioso: true);
             }
           },
         );
@@ -772,7 +787,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
             'Promoción "$nombre" ($desc%)',
           );
           _msg('Promoción guardada');
-          await _cargarTodo();
+          await _cargarTodo(silencioso: true);
           return true;
         }
         _msg('No se pudo guardar la promoción');
@@ -807,7 +822,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
             final ok = await _promoService.eliminar(p['id'] as int);
             if (ok) {
               _msg('Promoción eliminada');
-              await _cargarTodo();
+              await _cargarTodo(silencioso: true);
             }
           },
         );
@@ -936,7 +951,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
             '$nombre en ${_labelReserva(reservaId)}',
           );
           _msg('Acompañante guardado');
-          await _cargarTodo();
+          await _cargarTodo(silencioso: true);
           return true;
         }
         _msg('No se pudo guardar el acompañante');
@@ -969,7 +984,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
             final ok = await _acompService.eliminar(a['id'] as int);
             if (ok) {
               _msg('Acompañante eliminado');
-              await _cargarTodo();
+              await _cargarTodo(silencioso: true);
             }
           },
         );
@@ -1094,7 +1109,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
             '$nombre en ${_labelSucursal(sucId)}',
           );
           _msg('Insumo guardado');
-          await _cargarTodo();
+          await _cargarTodo(silencioso: true);
           return true;
         }
         _msg('No se pudo guardar el insumo');
@@ -1131,7 +1146,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
             final ok = await _invService.eliminar(item['id'] as int);
             if (ok) {
               _msg('Insumo eliminado');
-              await _cargarTodo();
+              await _cargarTodo(silencioso: true);
             }
           },
         );
@@ -1235,7 +1250,7 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
-              onRefresh: _cargarTodo,
+              onRefresh: () => _cargarTodo(silencioso: false),
               color: AppColors.primary,
               child: TabBarView(
                 controller: _tabController,
