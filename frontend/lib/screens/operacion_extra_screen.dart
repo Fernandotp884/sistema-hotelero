@@ -73,39 +73,50 @@ class _OperacionExtraScreenState extends State<OperacionExtraScreen>
     );
   }
 
-  Future<List<dynamic>> _getLista(String path) async {
-    try {
-      final res = await ApiService.get(path);
-      if (res.data is List) return List<dynamic>.from(res.data);
-      return [];
-    } catch (_) {
-      return [];
+  Future<List<dynamic>> _getListaConReintento(String path) async {
+    for (int intento = 0; intento < 2; intento++) {
+      try {
+        final res = await ApiService.get(path);
+        if (res.data is List) {
+          return List<dynamic>.from(res.data);
+        }
+      } catch (_) {
+        if (intento == 0) {
+          await Future.delayed(const Duration(milliseconds: 600));
+        }
+      }
     }
+    return [];
   }
 
   Future<void> _cargarTodo() async {
-    setState(() => _loading = true);
-    final results = await Future.wait([
-      _mantService.listar(),
-      _promoService.listar(),
-      _acompService.listar(),
-      _invService.listar(),
-      _bitacoraService.listar(),
-      _getLista('/habitaciones'),
-      _getLista('/sucursales'),
-      _getLista('/reservas'),
-    ]);
+    if (mounted) setState(() => _loading = true);
+
+    final mant = await _getListaConReintento('/mantenimientos');
+    final promo = await _getListaConReintento('/promociones');
+    final acomp = await _getListaConReintento('/acompanantes');
+    final inv = await _getListaConReintento('/inventario');
+    final bit = await _getListaConReintento('/bitacora');
+
     if (!mounted) return;
     setState(() {
-      _mantenimientos = results[0];
-      _promociones = results[1];
-      _acompanantes = results[2];
-      _inventario = results[3];
-      _bitacora = results[4];
-      _habitaciones = results[5];
-      _sucursales = results[6];
-      _reservas = results[7];
+      _mantenimientos = mant;
+      _promociones = promo;
+      _acompanantes = acomp;
+      _inventario = inv;
+      _bitacora = bit;
       _loading = false;
+    });
+
+    final hab = await _getListaConReintento('/habitaciones');
+    final suc = await _getListaConReintento('/sucursales');
+    final res = await _getListaConReintento('/reservas');
+
+    if (!mounted) return;
+    setState(() {
+      _habitaciones = hab;
+      _sucursales = suc;
+      _reservas = res;
     });
   }
 
