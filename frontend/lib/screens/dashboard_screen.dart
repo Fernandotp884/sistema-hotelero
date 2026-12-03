@@ -7,7 +7,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/gradient_card.dart';
 import '../widgets/stat_card.dart';
-import '../widgets/usuario_dialogs.dart';
+import 'usuarios_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final Function(int) onNavegar;
@@ -36,6 +36,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
     } finally {
       if (mounted) setState(() => loading = false);
     }
+  }
+
+  Future<void> _irAUsuarios({int tabIndex = 0}) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => UsuariosScreen(initialTabIndex: tabIndex),
+      ),
+    );
+    if (mounted) setState(() {});
   }
 
   @override
@@ -80,38 +90,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    if (usuario != null) ...[
+                    if (usuario != null)
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
                           foregroundColor: Colors.white,
                           side: const BorderSide(color: Colors.white70),
                         ),
-                        onPressed: () => mostrarDialogoEditarPerfil(
-                          context,
-                          onGuardado: () => setState(() {}),
+                        onPressed: () => _irAUsuarios(tabIndex: 0),
+                        icon: const Icon(
+                          Icons.account_circle_rounded,
+                          size: 18,
                         ),
-                        icon: const Icon(Icons.edit_rounded, size: 18),
-                        label: const Text('Mi perfil'),
+                        label: const Text('Mi cuenta'),
                       ),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: const BorderSide(color: Colors.white70),
-                        ),
-                        onPressed: () => mostrarDialogoCambiarPassword(context),
-                        icon: const Icon(Icons.lock_reset_rounded, size: 18),
-                        label: const Text('Contraseña'),
-                      ),
-                    ],
                     if (esAdmin)
                       ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.white,
                           foregroundColor: AppColors.primary,
                         ),
-                        onPressed: () => mostrarDialogoGestionUsuarios(context),
+                        onPressed: () => _irAUsuarios(tabIndex: 1),
                         icon: const Icon(Icons.manage_accounts_rounded),
-                        label: const Text('Gestionar usuarios'),
+                        label: const Text('Usuarios'),
                       ),
                   ],
                 ),
@@ -177,7 +177,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(20),
-                boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 10)],
+                boxShadow: const [
+                  BoxShadow(color: Colors.black12, blurRadius: 10),
+                ],
               ),
               child: PieChart(
                 PieChartData(
